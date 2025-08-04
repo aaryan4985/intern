@@ -64,14 +64,18 @@ const InternshipCard = ({ internship }) => {
       <div className="mb-4">
         <span className="text-gray-400 text-sm">🧠 Required Skills:</span>
         <div className="flex flex-wrap gap-2 mt-2">
-          {internship.skills.split(', ').map((skill, index) => (
-            <span 
-              key={index}
-              className="bg-purple-600 text-white px-2 py-1 rounded text-xs"
-            >
-              {skill}
-            </span>
-          ))}
+          {(internship.tags || internship.skills || []).map((skill, index) => {
+            // Handle both array and string formats
+            const skillText = typeof skill === 'string' ? skill : skill.toString();
+            return (
+              <span 
+                key={index}
+                className="bg-purple-600 text-white px-2 py-1 rounded text-xs"
+              >
+                {skillText}
+              </span>
+            );
+          })}
         </div>
       </div>
 

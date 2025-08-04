@@ -2,9 +2,58 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import InternshipCard from './components/InternshipCard'
 import LoadingSpinner from './components/LoadingSpinner'
-import { fetchInternshipsFromGemini, getMockInternships } from './utils/geminiApi'
+import { fetchInternshipsFromGemini } from './utils/geminiApi'
 import { fetchFromFreeJobAPIs } from './utils/realTimeJobApi'
 import './App.css'
+
+// Fallback data for when APIs fail
+const getMockInternships = () => [
+  {
+    id: "google-swe-2025",
+    title: "Software Engineering Intern",
+    company: "Google India",
+    location: "Bengaluru, Hyderabad",
+    type: "Internship",
+    tags: ["Python", "Java", "System Design", "Algorithms"],
+    description: "Join Google's world-class engineering team and work on products used by billions of users worldwide.",
+    requirements: ["CS/IT student graduating in 2027", "Strong coding skills", "System design knowledge"],
+    applyLink: "https://careers.google.com/jobs/",
+    stipend: "₹80,000/month",
+    duration: "12 weeks",
+    deadline: "September 15, 2025",
+    source: "Google Careers"
+  },
+  {
+    id: "microsoft-ai-2025",
+    title: "AI/ML Engineering Intern",
+    company: "Microsoft India",
+    location: "Hyderabad, Bengaluru",
+    type: "Internship",
+    tags: ["Machine Learning", "Azure", "Python", "C#"],
+    description: "Work on cutting-edge AI and machine learning projects that power Microsoft's cloud services.",
+    requirements: ["Final year CS/IT student", "ML/AI knowledge", "Cloud computing experience"],
+    applyLink: "https://careers.microsoft.com/students/",
+    stipend: "₹75,000/month",
+    duration: "12 weeks",
+    deadline: "October 1, 2025",
+    source: "Microsoft Careers"
+  },
+  {
+    id: "amazon-sde-2025",
+    title: "Software Development Engineer Intern",
+    company: "Amazon India",
+    location: "Bengaluru, Chennai, Hyderabad",
+    type: "Internship",
+    tags: ["Java", "AWS", "Distributed Systems", "React"],
+    description: "Build scalable systems that serve millions of customers on Amazon's global platform.",
+    requirements: ["CS/IT graduating 2027", "Strong algorithms & data structures", "System design"],
+    applyLink: "https://amazon.jobs/en/teams/internships-for-students",
+    stipend: "₹70,000/month",
+    duration: "12 weeks",
+    deadline: "September 20, 2025",
+    source: "Amazon Jobs"
+  }
+];
 
 function App() {
   const [internships, setInternships] = useState([])

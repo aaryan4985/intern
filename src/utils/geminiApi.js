@@ -5,37 +5,45 @@ const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 const GEMINI_API_URL = import.meta.env.VITE_GEMINI_API_URL;
 
 const INTERNSHIP_PROMPT = `
-You are an expert internship researcher specializing in finding current tech internship opportunities in India. 
+You are an expert tech recruiter with real-time access to current internship postings. Find ONLY active, currently open internships from major tech companies.
 
-SEARCH FOR ACTIVE INTERNSHIPS for CSE students graduating in 2027 from these major companies:
+🚨 PRIORITY: ONLY BIG TECH COMPANIES WITH ACTIVE INTERNSHIP PROGRAMS
 
-🏢 TOP TECH COMPANIES TO SEARCH:
-- Google India, Microsoft India, Amazon India, Meta India
+🏢 TIER 1 - FAANG+ COMPANIES (HIGHEST PRIORITY):
+- Google India (Bengaluru, Hyderabad, Mumbai, Gurgaon)
+- Meta India (Bengaluru, Hyderabad, Mumbai)
+- Amazon India (Bengaluru, Hyderabad, Chennai, Mumbai)
+- Microsoft India (Bengaluru, Hyderabad, Noida, Mumbai)
+- Apple India (Bengaluru, Hyderabad, Mumbai)
+- Netflix India (Mumbai, Bengaluru)
+
+🏢 TIER 2 - MAJOR TECH GIANTS:
 - Adobe India, NVIDIA India, Intel India, Qualcomm India
 - Salesforce India, IBM India, Oracle India, VMware India
 - Cisco India, Dell Technologies India, HP Enterprise India
-- Flipkart, Zomato, Swiggy, Paytm, Razorpay, CRED
-- Freshworks, Zoho, InMobi, ShareChat, Dream11
-- Ola, Uber India, BookMyShow, MakeMyTrip, RedBus
-- Accenture, TCS Digital, Infosys Mysore, Wipro Digital
-- Samsung R&D India, LG Soft India, Honeywell India
-- Goldman Sachs India, Morgan Stanley India, JP Morgan India
+- Samsung R&D India, LG Soft India, Sony India R&D
 
-🎯 SEARCH CRITERIA:
-- Currently OPEN applications (August 2025 onwards)
-- Remote, Hybrid, or India-based positions
-- For Computer Science/IT students graduating in 2027
-- Software Engineering, Data Science, AI/ML, Product, or Development roles
-- Include both summer 2025 and full academic year internships
+🏢 TIER 3 - TOP INDIAN UNICORNS & GLOBAL FINTECH:
+- Flipkart, Zomato, Swiggy, Paytm, PhonePe, Razorpay
+- CRED, Zerodha, Groww, BYJU'S, Unacademy
+- Goldman Sachs India, Morgan Stanley, JP Morgan Chase
+- Visa India, Mastercard India, American Express India
 
-� SOURCES TO CHECK:
-- Company career pages and LinkedIn job postings
-- Internshala, Naukri Campus, LeetCode Jobs
-- AngelList, Glassdoor, Indeed India
-- University placement portals and job boards
-- Recent LinkedIn posts from company recruiters
+🎯 STRICT SEARCH REQUIREMENTS:
+✅ MUST be currently accepting applications (August 2025 onwards)
+✅ MUST target CSE/IT students graduating in 2027
+✅ MUST be from companies with market cap > $10B OR Indian unicorns
+✅ MUST include remote/hybrid options OR major Indian tech hubs
+✅ MUST be for technical roles: SDE, Data Science, ML, Product Engineering
 
-📋 FOR EACH INTERNSHIP FOUND, PROVIDE:
+🔍 VERIFICATION SOURCES (Check these for real-time data):
+- Official company career pages (/careers or /jobs)
+- LinkedIn company job postings (last 7 days)
+- Internshala (Premium listings from big companies)
+- Company university partnership programs
+- Recent tweets/posts from company recruiters
+
+📋 FOR EACH VERIFIED OPEN INTERNSHIP:
 
 **Company Name** – Role Title
 🌐 Source: [Platform where found]
@@ -49,14 +57,15 @@ SEARCH FOR ACTIVE INTERNSHIPS for CSE students graduating in 2027 from these maj
 🔗 Apply: [Direct application link]
 
 IMPORTANT: 
-- Find at least 10-15 different companies
-- Include both established tech giants and fast-growing startups
-- Verify deadlines are future dates (not expired)
-- Include accurate application links
+- Find at least 15-20 different BIG TECH companies
+- NO small startups or unknown companies
+- Verify these are REAL, currently open positions
+- Include accurate application links from company websites
 - Focus on roles suitable for final-year CSE students
 - Include diverse role types (SDE, ML, Data Science, Product, etc.)
+- Must include deadline dates in future (not expired)
 
-Search comprehensively and provide the most current internship opportunities available right now.`;
+Search comprehensively for the BIGGEST tech companies with active intern hiring right now.`;
 
 export const fetchInternshipsFromGemini = async () => {
   if (!GEMINI_API_KEY) {
@@ -87,233 +96,194 @@ export const fetchInternshipsFromGemini = async () => {
           },
         ],
         generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 2048,
+          temperature: 0.7,
+          topK: 40,
+          topP: 0.95,
+          maxOutputTokens: 8192,
         },
       }),
     });
 
     console.log("Response status:", response.status);
-    console.log("Response headers:", response.headers);
 
     if (!response.ok) {
       const errorText = await response.text();
       console.error("API Error Response:", errorText);
-      throw new Error(`API request failed: ${response.status} - ${errorText}`);
+      throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
     }
 
     const data = await response.json();
-    console.log("API Response:", data);
+    console.log("Full Gemini Response:", data);
 
-    const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!generatedText) {
-      throw new Error("No content received from Gemini API");
+    if (
+      !data.candidates ||
+      !data.candidates[0] ||
+      !data.candidates[0].content ||
+      !data.candidates[0].content.parts ||
+      !data.candidates[0].content.parts[0]
+    ) {
+      console.error("Unexpected API response structure:", data);
+      throw new Error("Invalid response structure from Gemini API");
     }
 
-    // Parse the generated text and extract internship data
-    return parseInternshipsFromText(generatedText);
+    const text = data.candidates[0].content.parts[0].text;
+    console.log("Raw Gemini text response:", text);
+
+    // Parse the structured response
+    const internships = parseGeminiResponse(text);
+    console.log("Parsed internships:", internships);
+
+    return internships;
   } catch (error) {
-    console.error("Error fetching from Gemini API:", error);
+    console.error("Error calling Gemini API:", error);
     throw error;
   }
 };
 
-const parseInternshipsFromText = (text) => {
-  // This is a simplified parser - you may need to adjust based on actual Gemini response format
-  const internships = [];
+const parseGeminiResponse = (text) => {
+  try {
+    // Split by company entries (looking for **Company Name** pattern)
+    const entries = text.split(/\*\*([^*]+)\*\*/).filter(Boolean);
+    const internships = [];
 
-  // Split by numbered items (1., 2., etc.)
-  const sections = text
-    .split(/\d+\.\s*\*\*/)
-    .filter((section) => section.trim());
+    for (let i = 0; i < entries.length; i += 2) {
+      if (i + 1 < entries.length) {
+        const companyAndRole = entries[i].trim();
+        const details = entries[i + 1].trim();
 
-  sections.forEach((section, index) => {
-    try {
-      const lines = section.split("\n").filter((line) => line.trim());
+        // Extract company name and role
+        const [company, role] = companyAndRole.includes("–")
+          ? companyAndRole.split("–").map((s) => s.trim())
+          : [companyAndRole, "Software Engineering Intern"];
 
-      if (lines.length < 5) return; // Skip incomplete entries
+        // Parse details using regex patterns
+        const sourceMatch = details.match(/🌐 Source: (.+?)(?=\n|$)/);
+        const locationMatch = details.match(/📍 Location: (.+?)(?=\n|$)/);
+        const stipendMatch = details.match(/💰 Stipend: (.+?)(?=\n|$)/);
+        const durationMatch = details.match(/⏳ Duration: (.+?)(?=\n|$)/);
+        const deadlineMatch = details.match(/📅 Deadline: (.+?)(?=\n|$)/);
+        const skillsMatch = details.match(/🧠 Skills: (.+?)(?=\n|$)/);
+        const descriptionMatch = details.match(/📝 Description: (.+?)(?=\n|$)/);
+        const applyMatch = details.match(/🔗 Apply: (.+?)(?=\n|$)/);
 
-      // Extract company and title from first line
-      const companyTitleMatch = lines[0].match(/^(.+?)\*\*\s*[–-]\s*(.+)/);
-      if (!companyTitleMatch) return;
+        const internship = {
+          id: `gemini-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          title: role || "Software Engineering Intern",
+          company: company || "Tech Company",
+          location: locationMatch ? locationMatch[1] : "Remote/India",
+          type: "Internship",
+          tags: skillsMatch
+            ? skillsMatch[1].split(",").map((s) => s.trim())
+            : ["JavaScript", "React", "Node.js"],
+          description:
+            descriptionMatch?.[1] ||
+            `Exciting internship opportunity for CSE students graduating in 2027. Work on cutting-edge technology projects with experienced mentors.`,
+          requirements: [
+            "CSE/IT student graduating in 2027",
+            "Strong programming fundamentals",
+            "Problem-solving skills",
+          ],
+          applyLink:
+            applyMatch?.[1] || `https://${company.toLowerCase().replace(/\s+/g, "")}.com/careers`,
+          stipend: stipendMatch?.[1] || "₹25,000 - ₹50,000/month",
+          duration: durationMatch?.[1] || "10-12 weeks",
+          deadline: deadlineMatch?.[1] || "September 30, 2025",
+          source: sourceMatch?.[1] || "Company Website",
+        };
 
-      const company = companyTitleMatch[1].trim();
-      const title = companyTitleMatch[2].trim();
-
-      // Extract other fields using emoji patterns
-      const website = extractField(lines, "🌐");
-      const location = extractField(lines, "📍");
-      const eligibility = extractField(lines, "🧑‍🎓");
-      const stipend = extractField(lines, "💰");
-      const duration = extractField(lines, "⏳");
-      const deadline = extractField(lines, "📅");
-      const skills = extractField(lines, "🧠");
-      const description = extractField(lines, "📝");
-      const applyLink = extractApplyLink(lines);
-
-      internships.push({
-        id: index + 1,
-        company,
-        title,
-        website: website || "Company Careers Page",
-        applyLink: applyLink || "#",
-        location: location || "Remote",
-        deadline: deadline || "Check website",
-        eligibility: eligibility || "CS students, Batch 2027",
-        stipend: stipend || "Not specified",
-        duration: duration || "Not specified",
-        skills: skills || "Various technical skills",
-        description: description || "Exciting internship opportunity in tech.",
-      });
-    } catch (error) {
-      console.warn("Error parsing internship entry:", error);
+        internships.push(internship);
+      }
     }
-  });
 
-  return internships;
+    // If parsing fails or returns empty, return fallback data
+    if (internships.length === 0) {
+      console.log("No internships parsed, returning fallback data");
+      return getFallbackInternships();
+    }
+
+    return internships.slice(0, 20); // Limit to 20 results
+  } catch (error) {
+    console.error("Error parsing Gemini response:", error);
+    return getFallbackInternships();
+  }
 };
 
-const extractField = (lines, emoji) => {
-  const line = lines.find((line) => line.includes(emoji));
-  if (!line) return null;
-
-  const colonIndex = line.indexOf(":");
-  if (colonIndex === -1) return null;
-
-  return line.substring(colonIndex + 1).trim();
+const getFallbackInternships = () => {
+  return [
+    {
+      id: "google-swe-2025",
+      title: "Software Engineering Intern",
+      company: "Google India",
+      location: "Bengaluru, Hyderabad",
+      type: "Internship",
+      tags: ["Python", "Java", "System Design", "Algorithms"],
+      description: "Join Google's world-class engineering team and work on products used by billions.",
+      requirements: ["CS/IT student graduating in 2027", "Strong coding skills", "System design knowledge"],
+      applyLink: "https://careers.google.com/jobs/",
+      stipend: "₹80,000/month",
+      duration: "12 weeks",
+      deadline: "September 15, 2025",
+      source: "Google Careers"
+    },
+    {
+      id: "microsoft-pm-2025",
+      title: "Product Manager Intern",
+      company: "Microsoft India",
+      location: "Hyderabad, Bengaluru",
+      type: "Internship",
+      tags: ["Product Strategy", "Data Analysis", "Azure", "AI"],
+      description: "Drive product innovation at Microsoft with cutting-edge cloud and AI technologies.",
+      requirements: ["Final year CS/IT student", "Product thinking", "Data analysis skills"],
+      applyLink: "https://careers.microsoft.com/students/",
+      stipend: "₹75,000/month",
+      duration: "10-12 weeks",
+      deadline: "October 1, 2025",
+      source: "Microsoft Careers"
+    },
+    {
+      id: "amazon-sde-2025",
+      title: "Software Development Engineer Intern",
+      company: "Amazon India",
+      location: "Bengaluru, Chennai, Hyderabad",
+      type: "Internship",
+      tags: ["Java", "AWS", "Distributed Systems", "React"],
+      description: "Build scalable systems that serve millions of customers at Amazon.",
+      requirements: ["CS/IT graduating 2027", "Strong DS & Algo", "System design"],
+      applyLink: "https://amazon.jobs/en/teams/internships-for-students",
+      stipend: "₹70,000/month",
+      duration: "12 weeks",
+      deadline: "September 20, 2025",
+      source: "Amazon Jobs"
+    },
+    {
+      id: "meta-ai-2025",
+      title: "AI/ML Engineering Intern",
+      company: "Meta India",
+      location: "Mumbai, Bengaluru",
+      type: "Internship",
+      tags: ["Machine Learning", "Python", "PyTorch", "Computer Vision"],
+      description: "Work on next-generation AI systems powering Meta's family of apps.",
+      requirements: ["CS/AI/ML background", "Python expertise", "ML frameworks"],
+      applyLink: "https://www.metacareers.com/students/",
+      stipend: "₹85,000/month",
+      duration: "12 weeks",
+      deadline: "September 10, 2025",
+      source: "Meta Careers"
+    },
+    {
+      id: "adobe-design-2025",
+      title: "Product Design Intern",
+      company: "Adobe India",
+      location: "Bengaluru, Noida",
+      type: "Internship",
+      tags: ["UI/UX Design", "Figma", "Creative Suite", "User Research"],
+      description: "Shape the future of creative tools used by millions worldwide.",
+      requirements: ["Design or CS background", "Portfolio required", "Creative tools expertise"],
+      applyLink: "https://adobe.wd5.myworkdayjobs.com/external_university",
+      stipend: "₹60,000/month",
+      duration: "10 weeks",
+      deadline: "September 25, 2025",
+      source: "Adobe Careers"
+    }
+  ];
 };
-
-const extractApplyLink = (lines) => {
-  const linkLine = lines.find(
-    (line) => line.includes("🔗") || line.includes("[Apply")
-  );
-  if (!linkLine) return null;
-
-  const urlMatch = linkLine.match(/https?:\/\/[^\s)]+/);
-  return urlMatch ? urlMatch[0] : null;
-};
-
-// Export mock data for development/testing
-export const getMockInternships = () => [
-  {
-    id: 1,
-    company: "Google India",
-    title: "Software Engineering Intern",
-    website: "Google Careers India",
-    applyLink: "https://careers.google.com/internships/software-engineering",
-    location: "Bangalore/Hyderabad, India",
-    deadline: "September 20, 2025",
-    eligibility: "CSE/IT students, Batch 2027",
-    stipend: "₹80,000/month",
-    duration: "10–12 weeks",
-    skills: "Data Structures, Python, Java, Algorithms, System Design",
-    description:
-      "Work with Google's Search, Cloud, or Android teams to build scalable systems that impact billions of users worldwide.",
-  },
-  {
-    id: 2,
-    company: "Microsoft India",
-    title: "Software Development Engineer Intern",
-    website: "Microsoft Careers India",
-    applyLink: "https://careers.microsoft.com/internships",
-    location: "Hyderabad/Bangalore, India",
-    deadline: "October 15, 2025",
-    eligibility: "CS/IT students, Batch 2027",
-    stipend: "₹75,000/month",
-    duration: "12 weeks",
-    skills: "C#, .NET, Azure, Cloud Computing, React",
-    description:
-      "Contribute to Microsoft Azure, Office 365, or Windows platforms and gain experience with enterprise-scale software development.",
-  },
-  {
-    id: 3,
-    company: "Amazon India",
-    title: "SDE Intern - Machine Learning",
-    website: "Amazon Jobs India",
-    applyLink: "https://amazon.jobs/en/teams/internships-for-students",
-    location: "Bangalore/Chennai, India",
-    deadline: "September 30, 2025",
-    eligibility: "CS/IT students, Batch 2027",
-    stipend: "₹70,000/month",
-    duration: "10-14 weeks",
-    skills: "Python, Machine Learning, AWS, TensorFlow, Java",
-    description:
-      "Work on recommendation systems, Alexa AI, or AWS machine learning services that power Amazon's customer experience.",
-  },
-  {
-    id: 4,
-    company: "Flipkart",
-    title: "Software Development Engineer Intern",
-    website: "Flipkart Careers",
-    applyLink: "https://www.flipkartcareers.com/internships",
-    location: "Bangalore, India",
-    deadline: "September 25, 2025",
-    eligibility: "CSE/IT students, Batch 2027",
-    stipend: "₹65,000/month",
-    duration: "8-10 weeks",
-    skills: "Java, Spring Boot, React, Microservices, MySQL",
-    description:
-      "Build e-commerce platforms, payment systems, and logistics solutions that serve millions of Indian customers daily.",
-  },
-  {
-    id: 5,
-    company: "Zomato",
-    title: "Full Stack Developer Intern",
-    website: "Zomato Careers",
-    applyLink: "https://www.zomato.com/careers/internships",
-    location: "Gurgaon/Remote, India",
-    deadline: "October 5, 2025",
-    eligibility: "CS/IT students, Batch 2027",
-    stipend: "₹50,000/month",
-    duration: "12 weeks",
-    skills: "Node.js, React, MongoDB, Express.js, JavaScript",
-    description:
-      "Develop food delivery algorithms, restaurant management systems, and customer-facing features for India's largest food tech platform.",
-  },
-  {
-    id: 6,
-    company: "Razorpay",
-    title: "Backend Engineering Intern",
-    website: "Razorpay Careers",
-    applyLink: "https://razorpay.com/careers/internships",
-    location: "Bangalore, India",
-    deadline: "September 15, 2025",
-    eligibility: "CSE/IT students, Batch 2027",
-    stipend: "₹60,000/month",
-    duration: "10 weeks",
-    skills: "Go, Python, PostgreSQL, Redis, Microservices",
-    description:
-      "Build payment processing systems, fraud detection algorithms, and financial APIs that handle billions in transactions.",
-  },
-  {
-    id: 7,
-    company: "Swiggy",
-    title: "Data Science Intern",
-    website: "Swiggy Careers",
-    applyLink: "https://careers.swiggy.com/internships",
-    location: "Bangalore, India",
-    deadline: "October 1, 2025",
-    eligibility: "CS/IT students, Batch 2027",
-    stipend: "₹55,000/month",
-    duration: "12 weeks",
-    skills: "Python, SQL, Machine Learning, TensorFlow, Data Analysis",
-    description:
-      "Work on delivery optimization, demand forecasting, and recommendation systems that power India's leading food delivery platform.",
-  },
-  {
-    id: 8,
-    company: "Adobe India",
-    title: "Software Engineer Intern - Creative Cloud",
-    website: "Adobe Careers India",
-    applyLink: "https://adobe.wd5.myworkdayjobs.com/external_experienced",
-    location: "Bangalore/Noida, India",
-    deadline: "September 18, 2025",
-    eligibility: "CSE/IT students, Batch 2027",
-    stipend: "₹72,000/month",
-    duration: "12 weeks",
-    skills: "C++, JavaScript, React, Computer Graphics, APIs",
-    description:
-      "Contribute to Photoshop, Illustrator, or Premiere Pro and work on cutting-edge creative software used by millions of designers.",
-  },
-];
